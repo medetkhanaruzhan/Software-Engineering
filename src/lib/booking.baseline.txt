@@ -1,0 +1,27 @@
+
+ RUN  v2.1.9 /tmp/cc-agent/71806449/project
+
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T01: start=660, end=720 -> available (no overlap, valid range)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T02: start=540 equals now -> unavailable (start must be after current time)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T03: start=720, end=720 -> unavailable (end equals start)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T04: start=750, end=720 -> unavailable (end before start)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T05: start=1380, end=1441 -> unavailable (end exceeds 1440)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T06: start=720, end=840 -> available (exactly 120 min)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T07: start=720, end=841 -> unavailable (exceeds 120 min)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T08: start=570, end=600 -> available (touches existing booking start)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T09: start=630, end=690 -> unavailable (overlaps 600-660)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T10: start=570, end=690 -> unavailable (contains existing 600-660)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T11: start=615, end=645 -> unavailable (inside existing 600-660)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T12: start=600, end=660 -> unavailable (exact match of existing booking)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T13: blocked=true -> unavailable (room is blocked)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T14: bookings=[] -> available (no existing bookings)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T15: existing bookings remain unchanged after checking availability
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T16: start=541, end=542 -> available (minimum valid window after now)
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > T17: two bookings, request=930-990 overlaps second (900-960) -> unavailable
+ ✓ src/lib/booking.test.ts > Smart Campus Room Availability — checkAvailability > AC5: EXISTING_BOOKING, MAX_DURATION, MINUTES_IN_DAY remain at expected values
+
+ Test Files  1 passed (1)
+      Tests  18 passed (18)
+   Start at  14:39:12
+   Duration  2.53s (transform 231ms, setup 0ms, collect 164ms, tests 10ms, environment 0ms, prepare 835ms)
+
