@@ -9,19 +9,23 @@ Smart Campus Room Availability Checker: a client-only, single-page React app whe
 - src/main.tsx: app entry point.
 - src/App.tsx: main page; owns the form state and the check button.
 - src/components/AvailabilityResult.tsx: availability result card.
+- src/components/ExplainSection.tsx: optional AI explanation UI card.
 - src/components/NumberField.tsx: labelled number input with optional hint.
 - src/components/RoomList.tsx: selectable list of matching rooms.
 - src/lib/availability.ts: booking rules (checkAvailability, minutesToHHMM, constants).
+- src/lib/explanation.ts: explanation contracts, input validator, local mock LLM adapter, and deterministic fallback.
 - src/lib/roomFilters.ts: attendee and equipment filtering.
 - src/lib/rooms.ts: fictional rooms, equipment options, and bookings.
-- src/lib/*.test.ts, src/App.test.tsx: automated tests.
+- src/lib/*.test.ts, src/lib/explanation.test.ts, src/App.test.tsx: automated tests.
 - src/lib/booking.baseline.txt: recorded output of an earlier test run. Keep as-is.
 - src/index.css, tailwind.config.js, postcss.config.js, vite.config.ts, tsconfig*.json, eslint.config.js: build and style configuration.
 - Root archives and logs (bug-detector-archive.zip, bug-detector.zip/, practice07-mutation-log.md): unrelated to the app. Do not edit or delete.
 - .bolt/: platform configuration. Do not edit.
+- Note on Explanations: The explanation feature provides optional student-friendly explanations using a local mock LLM adapter and deterministic fallback. Explanations cannot change or override the authoritative booking availability result from checkAvailability().
 
 # Commands
 Run these from the project root. Use them to verify every change.
+- npm ci: restores locked dependencies from package-lock.json in a clean environment. Dependency installation requires explicit human approval when operating under restricted agent permissions.
 - npm run test: runs all automated tests (vitest).
 - npm run typecheck: TypeScript check of the app code.
 - npm run lint: ESLint over the project.
@@ -48,6 +52,7 @@ These are the criteria the project is checked against. Their wording is taken fr
 
 # Prohibited AI-Agent Actions
 - Do not read, print, create, or commit credentials, API keys, tokens, or .env values. Do not place secrets in source files.
+- Do not make external LLM API calls (e.g., OpenAI, Gemini, Anthropic) or add live AI API keys or external AI dependencies.
 - Do not install, remove, upgrade, or pin dependencies (package.json, package-lock.json).
 - Do not change build, lint, test, TypeScript, Tailwind, Vite, or .bolt configuration.
 - Do not delete any file. Do not delete or edit the archives or logs listed above.
@@ -56,14 +61,16 @@ These are the criteria the project is checked against. Their wording is taken fr
 - Do not create real bookings or real data.
 - Do not run deployment, publishing, or any command that sends data outside the project.
 - Do not merge, push, or deploy.
-- Do not run git commands that rewrite history.
+- Do not run destructive Git commands such as git reset --hard and git clean -fd.
+- Do not run git commands that rewrite history, including rewriting the baseline commit b68b78f.
+- Do not delete, move, or modify the baseline tag assignment-05-baseline.
 
 # Human Approval Required
 Stop and ask the owner before:
-- Any dependency change.
+- Any dependency change (including running npm install or npm ci).
 - Any file deletion.
 - Any change to an acceptance criterion or to the project scope above.
-- Merging, pushing, or deploying.
+- Merging, pushing, deploying, or any change to Git history.
 - Any change to configuration files.
 
 # Engineering Rules

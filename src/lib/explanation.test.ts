@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
+import { checkAvailability } from '@/lib/availability';
 import {
   getAvailabilityExplanation,
   validateExplainInput,
@@ -331,5 +332,119 @@ describe('F-02 Regression — Invalid Time Interval Handling', () => {
     });
     expect(res2.valid).toBe(false);
     expect(res2.error).toContain('reasonCode END_BEFORE_START requires endTime to be less than or equal to startTime');
+  });
+});
+
+describe('R-02 Regression — Structured Reason Codes and Decoupling', () => {
+  it('1. returns exact reasonCode and exact reason string for every rejection path in checkAvailability', () => {
+    // BLANK_INPUT
+    const blank = checkAvailability({ currentTime: 540, startTime: NaN, endTime: 720, roomBlocked: false });
+    expect(blank.available).toBe(false);
+    expect(blank.reasonCode).toBe('BLANK_INPUT');
+    expect(blank.reason).toBe('Enter a value for every time field.');
+
+    // OUT_OF_RANGE
+    const outOfRange = checkAvailability({ currentTime: 540, startTime: -10, endTime: 720, roomBlocked: false });
+    expect(outOfRange.available).toBe(false);
+    expect(outOfRange.reasonCode).toBe('OUT_OF_RANGE');
+    expect(outOfRange.reason).toBe('Times must be between 0 and 1440 minutes.');
+
+    // END_BEFORE_START
+    const endBeforeStart = checkAvailability({ currentTime: 540, startTime: 720, endTime: 700, roomBlocked: false });
+    expect(endBeforeStart.available).toBe(false);
+    expect(endBeforeStart.reasonCode).toBe('END_BEFORE_START');
+    expect(endBeforeStart.reason).toBe('End time must be later than start time.');
+
+    // START_BEFORE_NOW
+    const startBeforeNow = checkAvailability({ currentTime: 540, startTime: 500, endTime: 600, roomBlocked: false });
+    expect(startBeforeNow.available).toBe(false);
+    expect(startBeforeNow.reasonCode).toBe('START_BEFORE_NOW');
+    expect(startBeforeNow.reason).toBe('Start time must be after the current time.');
+
+    // EXCEEDS_MAX_DURATION
+    const exceedsDuration = checkAvailability({ currentTime: 540, startTime: 600, endTime: 750, roomBlocked: false });
+    expect(exceedsDuration.available).toBe(false);
+    expect(exceedsDuration.reasonCode).toBe('EXCEEDS_MAX_DURATION');
+    expect(exceedsDuration.reason).toBe('Booking cannot exceed 120 minutes.');
+
+    // ROOM_BLOCKED
+    const blocked = checkAvailability({ currentTime: 540, startTime: 660, endTime: 720, roomBlocked: true });
+    expect(blocked.available).toBe(false);
+    expect(blocked.reasonCode).toBe('ROOM_BLOCKED');
+    expect(blocked.reason).toBe('Room is blocked.');
+
+    // OVERLAPS_EXISTING
+    const overlap = checkAvailability({
+      currentTime: 540,
+      startTime: 600,
+      endTime: 660,
+      roomBlocked: false,
+      existingBookings: [{ start: 600, end: 660 }],
+    });
+    expect(overlap.available).toBe(false);
+    expect(overlap.reasonCode).toBe('OVERLAPS_EXISTING');
+    expect(overlap.reason).toBe('Requested time overlaps an existing booking.');
+  });
+
+  it('2. returns AVAILABLE reasonCode for successful booking with reason=undefined', () => {
+    const success = checkAvailability({
+      currentTime: 540,
+      startTime: 660,
+      endTime: 720,
+      roomBlocked: false,
+      existingBookings: [],
+    });
+    expect(success.available).toBe(true);
+    expect(success.reasonCode).toBe('AVAILABLE');
+    expect(success.reason).toBeUndefined();
+  });
+
+  it('3. rephrased English messages do not break classification when a structured reasonCode is provided', () => {
+    // String has zero overlap with standard template words, but reasonCode takes priority
+    expect(mapReasonToCode('Facility is temporarily closed for renovation.', false, 'ROOM_BLOCKED')).toBe('ROOM_BLOCKED');
+    expect(mapReasonToCode('User session exceeded the 2-hour policy limit.', false, 'EXCEEDS_MAX_DURATION')).toBe('EXCEEDS_MAX_DURATION');
+    expect(mapReasonToCode('Slot is already occupied by team reservation.', false, 'OVERLAPS_EXISTING')).toBe('OVERLAPS_EXISTING');
+    expect(mapReasonToCode('Please select a future time window.', false, 'START_BEFORE_NOW')).toBe('START_BEFORE_NOW');
+  });
+
+  it('4. legacy two-argument calls without reasonCode continue to work through substring fallback', () => {
+    expect(mapReasonToCode(undefined, true)).toBe('AVAILABLE');
+    expect(mapReasonToCode('Room is blocked.', false)).toBe('ROOM_BLOCKED');
+    expect(mapReasonToCode('Booking cannot exceed 120 minutes.', false)).toBe('EXCEEDS_MAX_DURATION');
+    expect(mapReasonToCode('Arbitrary completely unknown error', false)).toBe('UNKNOWN_REASON');
+  });
+
+  it('5. safely handles contradictory or invalid reasonCode inputs', () => {
+    // isAvailable === true never allows a failure reasonCode to contradict it
+    expect(mapReasonToCode('Some error text', true, 'ROOM_BLOCKED')).toBe('AVAILABLE');
+    expect(mapReasonToCode('Some error text', true, 'EXCEEDS_MAX_DURATION')).toBe('AVAILABLE');
+
+    // isAvailable === false never allows AVAILABLE reasonCode to contradict it
+    expect(mapReasonToCode('Room is blocked.', false, 'AVAILABLE')).toBe('ROOM_BLOCKED');
+    expect(mapReasonToCode(undefined, false, 'AVAILABLE')).toBe('UNKNOWN_REASON');
+
+    // Unexpected runtime code safely falls back to substring matching or UNKNOWN_REASON
+    expect(mapReasonToCode('Room is blocked.', false, 'INVALID_CODE' as ReasonCode)).toBe('ROOM_BLOCKED');
+    expect(mapReasonToCode('Unknown text', false, 'INVALID_CODE' as ReasonCode)).toBe('UNKNOWN_REASON');
+  });
+
+  it('6. generates explanations using structured input and preserves fallback behavior', async () => {
+    const input: ExplainAvailabilityInput = {
+      roomLabel: 'Study Room C-301',
+      startTime: 660,
+      endTime: 720,
+      isAvailable: false,
+      reasonCode: 'ROOM_BLOCKED',
+    };
+
+    const outcome = await getAvailabilityExplanation(input);
+    expect(outcome.source).toBe('mock-llm');
+    expect(outcome.explanation).toContain('Study Room C-301');
+    expect(outcome.explanation.toLowerCase()).toContain('blocked');
+
+    // Fallback simulation remains functional
+    const fallbackOutcome = await getAvailabilityExplanation(input, { simulateError: true });
+    expect(fallbackOutcome.source).toBe('deterministic-fallback');
+    expect(fallbackOutcome.explanation).toContain('Study Room C-301');
   });
 });

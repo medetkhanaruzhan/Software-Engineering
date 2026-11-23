@@ -1,15 +1,6 @@
-import { minutesToHHMM } from '@/lib/availability';
+import { minutesToHHMM, type ReasonCode } from '@/lib/availability';
 
-export type ReasonCode =
-  | 'AVAILABLE'
-  | 'ROOM_BLOCKED'
-  | 'OVERLAPS_EXISTING'
-  | 'EXCEEDS_MAX_DURATION'
-  | 'START_BEFORE_NOW'
-  | 'END_BEFORE_START'
-  | 'OUT_OF_RANGE'
-  | 'BLANK_INPUT'
-  | 'UNKNOWN_REASON';
+export type { ReasonCode };
 
 export interface ExplainAvailabilityInput {
   roomLabel: string;
@@ -49,8 +40,23 @@ export const VALID_REASON_CODES: readonly ReasonCode[] = [
   'UNKNOWN_REASON',
 ] as const;
 
-export function mapReasonToCode(reason?: string, isAvailable?: boolean): ReasonCode {
-  if (isAvailable) return 'AVAILABLE';
+export function mapReasonToCode(
+  reason?: string,
+  isAvailable?: boolean,
+  reasonCode?: ReasonCode
+): ReasonCode {
+  if (isAvailable === true) {
+    return 'AVAILABLE';
+  }
+
+  if (isAvailable === false && reasonCode && VALID_REASON_CODES.includes(reasonCode) && reasonCode !== 'AVAILABLE') {
+    return reasonCode;
+  }
+
+  if (isAvailable === undefined && reasonCode && VALID_REASON_CODES.includes(reasonCode)) {
+    return reasonCode;
+  }
+
   if (!reason) return 'UNKNOWN_REASON';
 
   if (reason.includes('blocked')) return 'ROOM_BLOCKED';
@@ -156,32 +162,84 @@ export function validateExplanation(text: string, isAvailable: boolean): boolean
   return true;
 }
 
+export interface TemplateContext {
+  roomLabel: string;
+  startHHMM: string;
+  endHHMM: string;
+}
+
+export interface ExplanationTemplate {
+  fallback: (ctx: TemplateContext) => string;
+  mock: (ctx: TemplateContext) => string;
+}
+
+export const EXPLANATION_TEMPLATES: Record<ReasonCode, ExplanationTemplate> = {
+  AVAILABLE: {
+    fallback: ({ roomLabel, startHHMM, endHHMM }) =>
+      `${roomLabel} is free from ${startHHMM} to ${endHHMM}. Your requested booking meets all scheduling requirements.`,
+    mock: ({ roomLabel, startHHMM, endHHMM }) =>
+      `${roomLabel} is open and ready for your group from ${startHHMM} to ${endHHMM}. All scheduling criteria and time limits are satisfied.`,
+  },
+  ROOM_BLOCKED: {
+    fallback: ({ roomLabel }) =>
+      `${roomLabel} is currently blocked and cannot be reserved. Please select an unblocked study room.`,
+    mock: ({ roomLabel }) =>
+      `${roomLabel} is currently marked as blocked and cannot be reserved for this session. Please select another available room on campus.`,
+  },
+  OVERLAPS_EXISTING: {
+    fallback: ({ roomLabel, startHHMM, endHHMM }) =>
+      `Your requested time (${startHHMM}–${endHHMM}) conflicts with an existing booking in ${roomLabel}. Please choose an adjacent or alternative time slot.`,
+    mock: ({ roomLabel, startHHMM, endHHMM }) =>
+      `${roomLabel} is already occupied during your requested slot (${startHHMM}–${endHHMM}). You can choose an earlier or later time slot to avoid the overlap.`,
+  },
+  EXCEEDS_MAX_DURATION: {
+    fallback: () =>
+      `The requested duration exceeds the 120-minute maximum allowance. Please shorten your study session to 2 hours or less.`,
+    mock: () =>
+      `Your study session exceeds the 2-hour maximum booking limit. Please reduce the scheduled duration to 120 minutes or less.`,
+  },
+  START_BEFORE_NOW: {
+    fallback: ({ startHHMM }) =>
+      `The requested start time (${startHHMM}) has already passed or matches the current clock. Please select a future time slot.`,
+    mock: ({ startHHMM }) =>
+      `The start time (${startHHMM}) is in the past compared to the current campus clock. Please choose a slot that begins after the current time.`,
+  },
+  END_BEFORE_START: {
+    fallback: ({ startHHMM, endHHMM }) =>
+      `The requested end time (${endHHMM}) must be later than the start time (${startHHMM}). Please adjust your booking interval.`,
+    mock: ({ startHHMM, endHHMM }) =>
+      `Your requested end time (${endHHMM}) is set before or at the start time. Please ensure your ending time is later than ${startHHMM}.`,
+  },
+  OUT_OF_RANGE: {
+    fallback: () =>
+      `The requested times fall outside the 24-hour campus schedule range. Please select valid times within the day.`,
+    mock: () =>
+      `The specified times are outside the 24-hour campus schedule range. Please enter times between 00:00 and 24:00.`,
+  },
+  BLANK_INPUT: {
+    fallback: () =>
+      `One or more required time fields are incomplete. Please specify valid start and end times.`,
+    mock: () =>
+      `Please fill in all time values before checking room availability. Each field requires a valid number of minutes.`,
+  },
+  UNKNOWN_REASON: {
+    fallback: ({ roomLabel, startHHMM, endHHMM }) =>
+      `${roomLabel} is not available for the requested time (${startHHMM}–${endHHMM}). Please adjust your request or select another room.`,
+    mock: ({ roomLabel, startHHMM, endHHMM }) =>
+      `${roomLabel} cannot be booked for ${startHHMM}–${endHHMM}. Please check alternative times or other rooms.`,
+  },
+};
+
 export function getDeterministicFallback(input: ExplainAvailabilityInput): string {
-  const startHHMM = minutesToHHMM(input.startTime);
-  const endHHMM = minutesToHHMM(input.endTime);
+  const ctx: TemplateContext = {
+    roomLabel: input.roomLabel,
+    startHHMM: minutesToHHMM(input.startTime),
+    endHHMM: minutesToHHMM(input.endTime),
+  };
 
-  if (input.isAvailable) {
-    return `${input.roomLabel} is free from ${startHHMM} to ${endHHMM}. Your requested booking meets all scheduling requirements.`;
-  }
-
-  switch (input.reasonCode) {
-    case 'ROOM_BLOCKED':
-      return `${input.roomLabel} is currently blocked and cannot be reserved. Please select an unblocked study room.`;
-    case 'OVERLAPS_EXISTING':
-      return `Your requested time (${startHHMM}–${endHHMM}) conflicts with an existing booking in ${input.roomLabel}. Please choose an adjacent or alternative time slot.`;
-    case 'EXCEEDS_MAX_DURATION':
-      return `The requested duration exceeds the 120-minute maximum allowance. Please shorten your study session to 2 hours or less.`;
-    case 'START_BEFORE_NOW':
-      return `The requested start time (${startHHMM}) has already passed or matches the current clock. Please select a future time slot.`;
-    case 'END_BEFORE_START':
-      return `The requested end time (${endHHMM}) must be later than the start time (${startHHMM}). Please adjust your booking interval.`;
-    case 'OUT_OF_RANGE':
-      return `The requested times fall outside the 24-hour campus operating window (0 to 1440 minutes). Please select valid times within the day.`;
-    case 'BLANK_INPUT':
-      return `One or more required time fields are incomplete. Please specify valid start and end times.`;
-    default:
-      return `${input.roomLabel} is not available for the requested time (${startHHMM}–${endHHMM}). Please adjust your request or select another room.`;
-  }
+  const key: ReasonCode = input.isAvailable ? 'AVAILABLE' : input.reasonCode;
+  const template = EXPLANATION_TEMPLATES[key] ?? EXPLANATION_TEMPLATES.UNKNOWN_REASON;
+  return template.fallback(ctx);
 }
 
 export async function mockLlmAdapter(
@@ -207,31 +265,15 @@ export async function mockLlmAdapter(
       : `${input.roomLabel} is completely free and available. You can book this reservation right now.`;
   }
 
-  const startHHMM = minutesToHHMM(input.startTime);
-  const endHHMM = minutesToHHMM(input.endTime);
+  const ctx: TemplateContext = {
+    roomLabel: input.roomLabel,
+    startHHMM: minutesToHHMM(input.startTime),
+    endHHMM: minutesToHHMM(input.endTime),
+  };
 
-  if (input.isAvailable) {
-    return `${input.roomLabel} is open and ready for your group from ${startHHMM} to ${endHHMM}. All scheduling criteria and time limits are satisfied.`;
-  }
-
-  switch (input.reasonCode) {
-    case 'ROOM_BLOCKED':
-      return `${input.roomLabel} is currently marked as blocked and cannot be reserved for this session. Please select another available room on campus.`;
-    case 'OVERLAPS_EXISTING':
-      return `${input.roomLabel} is already occupied during your requested slot (${startHHMM}–${endHHMM}). You can choose an earlier or later time slot to avoid the overlap.`;
-    case 'EXCEEDS_MAX_DURATION':
-      return `Your study session exceeds the 2-hour maximum booking limit. Please reduce the scheduled duration to 120 minutes or less.`;
-    case 'START_BEFORE_NOW':
-      return `The start time (${startHHMM}) is in the past compared to the current campus clock. Please choose a slot that begins after the current time.`;
-    case 'END_BEFORE_START':
-      return `Your requested end time (${endHHMM}) is set before or at the start time. Please ensure your ending time is later than ${startHHMM}.`;
-    case 'OUT_OF_RANGE':
-      return `The specified times are outside the 24-hour campus schedule range. Please enter times between 00:00 and 24:00.`;
-    case 'BLANK_INPUT':
-      return `Please fill in all time values before checking room availability. Each field requires a valid number of minutes.`;
-    default:
-      return `${input.roomLabel} cannot be booked for ${startHHMM}–${endHHMM}. Please check alternative times or other rooms.`;
-  }
+  const key: ReasonCode = input.isAvailable ? 'AVAILABLE' : input.reasonCode;
+  const template = EXPLANATION_TEMPLATES[key] ?? EXPLANATION_TEMPLATES.UNKNOWN_REASON;
+  return template.mock(ctx);
 }
 
 export async function getAvailabilityExplanation(

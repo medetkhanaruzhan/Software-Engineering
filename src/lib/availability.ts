@@ -11,9 +11,21 @@ export interface AvailabilityInput {
   existingBookings?: Booking[];
 }
 
+export type ReasonCode =
+  | 'AVAILABLE'
+  | 'ROOM_BLOCKED'
+  | 'OVERLAPS_EXISTING'
+  | 'EXCEEDS_MAX_DURATION'
+  | 'START_BEFORE_NOW'
+  | 'END_BEFORE_START'
+  | 'OUT_OF_RANGE'
+  | 'BLANK_INPUT'
+  | 'UNKNOWN_REASON';
+
 export interface AvailabilityResult {
   available: boolean;
   reason?: string;
+  reasonCode?: ReasonCode;
 }
 
 export const EXISTING_BOOKING: Booking = { start: 600, end: 660 };
@@ -33,35 +45,35 @@ export function checkAvailability(input: AvailabilityInput): AvailabilityResult 
   const bookings = existingBookings ?? [EXISTING_BOOKING];
 
   if ([currentTime, start, end].some(Number.isNaN)) {
-    return { available: false, reason: 'Enter a value for every time field.' };
+    return { available: false, reason: 'Enter a value for every time field.', reasonCode: 'BLANK_INPUT' };
   }
 
   if (start < 0 || start > MINUTES_IN_DAY || end < 0 || end > MINUTES_IN_DAY) {
-    return { available: false, reason: 'Times must be between 0 and 1440 minutes.' };
+    return { available: false, reason: 'Times must be between 0 and 1440 minutes.', reasonCode: 'OUT_OF_RANGE' };
   }
 
   if (!(end > start)) {
-    return { available: false, reason: 'End time must be later than start time.' };
+    return { available: false, reason: 'End time must be later than start time.', reasonCode: 'END_BEFORE_START' };
   }
 
   if (!(start > currentTime)) {
-    return { available: false, reason: 'Start time must be after the current time.' };
+    return { available: false, reason: 'Start time must be after the current time.', reasonCode: 'START_BEFORE_NOW' };
   }
 
   if (end - start > MAX_DURATION) {
-    return { available: false, reason: 'Booking cannot exceed 120 minutes.' };
+    return { available: false, reason: 'Booking cannot exceed 120 minutes.', reasonCode: 'EXCEEDS_MAX_DURATION' };
   }
 
   if (roomBlocked) {
-    return { available: false, reason: 'Room is blocked.' };
+    return { available: false, reason: 'Room is blocked.', reasonCode: 'ROOM_BLOCKED' };
   }
 
   for (const booking of bookings) {
     if (start < booking.end && end > booking.start) {
-      return { available: false, reason: 'Requested time overlaps an existing booking.' };
+      return { available: false, reason: 'Requested time overlaps an existing booking.', reasonCode: 'OVERLAPS_EXISTING' };
     }
   }
 
 
-  return { available: true };
+  return { available: true, reasonCode: 'AVAILABLE' };
 }

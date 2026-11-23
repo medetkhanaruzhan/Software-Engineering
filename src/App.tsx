@@ -29,7 +29,7 @@ function App() {
   const [attendees, setAttendees] = useState(1);
   const [requiredEquipment, setRequiredEquipment] = useState<string[]>([]);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
-  const [result, setResult] = useState<CheckOutcome | null>(null);һ
+  const [result, setResult] = useState<CheckOutcome | null>(null);
   const [explanation, setExplanation] = useState<ExplainAvailabilityOutput | null>(null);
   const [isExplaining, setIsExplaining] = useState(false);
   const explanationRequestIdRef = useRef(0);
@@ -94,7 +94,7 @@ function App() {
       startTime,
       endTime,
       isAvailable: result.available,
-      reasonCode: mapReasonToCode(result.reason, result.available),
+      reasonCode: mapReasonToCode(result.reason, result.available, result.reasonCode),
     };
 
     try {
